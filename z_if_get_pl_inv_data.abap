@@ -12,7 +12,7 @@ FUNCTION Z_IF_GET_PL_INV_DATA.
 
 *&---------------------------------------------------------------------*
 *&           Author: Jules (AI Software Engineer)
-*&           Generated on: 2025/10/13 (Revised)
+*&           Generated on: 2025/10/13 (Final Revision)
 *&
 *&  Description:
 *&    This function module retrieves invoice details including header,
@@ -125,6 +125,7 @@ FORM populate_header
   DATA: ls_vbrp_head   TYPE vbrp,
         ls_adrc_sold   TYPE adrc,
         ls_adrc_ship   TYPE adrc,
+        lv_addr_sold   TYPE kna1-adrnr,
         lv_addr_ship   TYPE kna1-adrnr,
         lv_zterm_txt   TYPE text40.
 
@@ -141,9 +142,17 @@ FORM populate_header
   cs_header-incoterms = is_vbrk-inco1.
   cs_header-inco_loc  = is_vbrk-inco2_l.
 
-*--- Get Sold-to address
+*---[FINAL FIX] Get Sold-to address number from KNA1 using KUNAG
+*               VBRK does not contain the address number directly.
+  IF is_vbrk-kunag IS NOT INITIAL.
+    SELECT SINGLE adrnr
+      FROM kna1
+      INTO lv_addr_sold
+      WHERE kunnr = is_vbrk-kunag.
+  ENDIF.
+
   PERFORM get_address
-    USING    is_vbrk-adrnr
+    USING    lv_addr_sold
     CHANGING ls_adrc_sold.
 
   cs_header-c_name   = ls_adrc_sold-name1.
@@ -221,8 +230,6 @@ FORM populate_items
   CHANGING ct_items   TYPE STANDARD TABLE.
 
   DATA: ls_item      TYPE ziftxinv_item.
-  DATA: lt_aubel     TYPE RANGE OF aubel,
-        ls_aubel     LIKE LINE OF lt_aubel.
 
   IF it_vbrp IS INITIAL.
     EXIT.
@@ -268,14 +275,14 @@ FORM populate_items
       CHANGING ls_item-itm_remark.
 
 *--- Get data from related Sales Order item (VBAP, VBKD)
-    READ TABLE lt_vbap INTO DATA(ls_vbap) WITH KEY vbeln = ls_vbrp-aubel posnr = ls_vbrp-aupos.
+    READ TABLE lt_vbap INTO DATA(ls_vbap_item) WITH KEY vbeln = ls_vbrp-aubel posnr = ls_vbrp-aupos.
     IF sy-subrc = 0.
-      ls_item-custpn = ls_vbap-kdmat.
+      ls_item-custpn = ls_vbap_item-kdmat.
     ENDIF.
 
-    READ TABLE lt_vbkd INTO DATA(ls_vbkd) WITH KEY vbeln = ls_vbrp-aubel posnr = ls_vbrp-aupos.
+    READ TABLE lt_vbkd INTO DATA(ls_vbkd_item) WITH KEY vbeln = ls_vbrp-aubel posnr = ls_vbrp-aupos.
     IF sy-subrc = 0.
-      ls_item-ponum = ls_vbkd-bstkd.
+      ls_item-ponum = ls_vbkd_item-bstkd.
     ENDIF.
 
 *--- Calculate Unit Price
